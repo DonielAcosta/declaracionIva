@@ -11,6 +11,7 @@ class Forma30Tab extends StatelessWidget {
   final List<InvoiceRecord> periodInvoices;
   final ValueChanged<String> onSelectPeriod;
   final ValueChanged<PeriodConfig> onUpdatePeriodConfig;
+  final VoidCallback onOpenPurchaseBook;
 
   const Forma30Tab({
     super.key,
@@ -21,6 +22,7 @@ class Forma30Tab extends StatelessWidget {
     required this.periodInvoices,
     required this.onSelectPeriod,
     required this.onUpdatePeriodConfig,
+    required this.onOpenPurchaseBook,
   });
 
   Future<void> _handleCloseToggle(BuildContext context) async {
@@ -255,7 +257,7 @@ class Forma30Tab extends StatelessWidget {
         '${closeDt.day.toString().padLeft(2, '0')}/${closeDt.month.toString().padLeft(2, '0')}/${closeDt.year}';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 40),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
       children: [
         // Encabezado de Cierre de Mes con detección automática de 28 / 29 / 30 / 31 días
         Card(
@@ -264,13 +266,13 @@ class Forma30Tab extends StatelessWidget {
               ? Colors.green.shade50
               : Theme.of(context).colorScheme.surfaceContainerHighest,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             side: BorderSide(
               color: isClosed ? Colors.green.shade400 : Colors.grey.shade300,
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -302,30 +304,45 @@ class Forma30Tab extends StatelessWidget {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Ver Libro de Compras',
+                      onPressed: onOpenPurchaseBook,
+                      icon: const Icon(Icons.menu_book_outlined),
+                    ),
+                    IconButton(
                       tooltip: 'Copiar resumen completo',
                       onPressed: () => _copyFullReport(context),
                       icon: const Icon(Icons.share_outlined),
                     ),
                   ],
                 ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: onOpenPurchaseBook,
+                    icon: const Icon(Icons.menu_book_outlined, size: 18),
+                    label: Text(
+                      'Ver Libro de Compras (${periodInvoices.length})',
+                    ),
+                  ),
+                ),
                 Container(
-                  margin: const EdgeInsets.only(top: 4, bottom: 10),
+                  margin: const EdgeInsets.only(top: 4, bottom: 14),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: isClosed
                         ? Colors.green.shade700
                         : Colors.blueGrey.shade800,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
                     children: [
                       Icon(
                         isClosed ? Icons.verified : Icons.event_available,
                         color: Colors.white,
-                        size: 18,
+                        size: 20,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -334,15 +351,16 @@ class Forma30Tab extends StatelessWidget {
                               periodConfig.statusBannerText(),
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 12,
+                                fontSize: 13,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               'Corte detectado: ${SeniatFormat.periodRangeDescription(selectedPeriod)}',
                               style: const TextStyle(
                                 color: Colors.white70,
-                                fontSize: 11,
+                                fontSize: 12,
                               ),
                             ),
                           ],
@@ -351,29 +369,28 @@ class Forma30Tab extends StatelessWidget {
                     ],
                   ),
                 ),
-                Row(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: isClosed
-                              ? Colors.orange.shade800
-                              : Colors.green.shade700,
-                        ),
-                        onPressed: () => _handleCloseToggle(context),
-                        icon: Icon(isClosed ? Icons.lock_open : Icons.lock),
-                        label: Text(
-                          isClosed
-                              ? (calendarClosed
-                                  ? 'Reabrir Temporalmente'
-                                  : 'Volver a Cierre Automático (día $totalDays)')
-                              : (calendarClosed
-                                  ? 'Restaurar Mes Cerrado (día $totalDays)'
-                                  : 'Simular Cierre Anticipado'),
-                        ),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: isClosed
+                            ? Colors.orange.shade800
+                            : Colors.green.shade700,
+                      ),
+                      onPressed: () => _handleCloseToggle(context),
+                      icon: Icon(isClosed ? Icons.lock_open : Icons.lock),
+                      label: Text(
+                        isClosed
+                            ? (calendarClosed
+                                ? 'Reabrir Temporalmente'
+                                : 'Volver a Cierre Automático (día $totalDays)')
+                            : (calendarClosed
+                                ? 'Restaurar Mes Cerrado (día $totalDays)'
+                                : 'Simular Cierre Anticipado'),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: () => _editPeriodValuesDialog(context),
                       icon: const Icon(Icons.tune, size: 18),
@@ -382,21 +399,22 @@ class Forma30Tab extends StatelessWidget {
                   ],
                 ),
                 if (!calendarClosed) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
                         Icons.schedule,
-                        size: 16,
+                        size: 18,
                         color: Colors.amber.shade900,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Este mes tiene $totalDays días y pasará a MES CERRADO automáticamente al finalizar el $closeStr. Pulsa "Registrar" en el portal SENIAT recién después del $closeStr.',
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12.5,
+                            height: 1.35,
                             color: Colors.amber.shade900,
                           ),
                         ),
@@ -408,13 +426,13 @@ class Forma30Tab extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 18),
 
         // Tarjeta de Copiado Rápido en Formato SENIAT (sin puntos, con coma)
         Card(
           elevation: 1,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -424,24 +442,24 @@ class Forma30Tab extends StatelessWidget {
                       Icons.content_paste_go,
                       color: Theme.of(context).colorScheme.primary,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     const Expanded(
                       child: Text(
                         'Montos Exactos para Pegar en SENIAT',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          fontSize: 15,
+                          fontSize: 16,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 const Text(
                   'Ya formateados sin puntos de mil y con coma decimal, tal como exige el portal:',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  style: TextStyle(fontSize: 13, height: 1.35, color: Colors.black54),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 _CopyablePortalField(
                   stepBadge: 'PASO 1',
                   title: 'Casilla 30 (Compras no gravadas / Exentas)',
@@ -453,7 +471,7 @@ class Forma30Tab extends StatelessWidget {
                     'Casilla 30',
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _CopyablePortalField(
                   stepBadge: 'PASO 2',
                   title: 'Casilla 33 (Base Imponible Alícuota General 16%)',
@@ -466,7 +484,7 @@ class Forma30Tab extends StatelessWidget {
                     'Casilla 33',
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 if (!summary.appliesProrrata)
                   _CopyablePortalField(
                     stepBadge: 'PASO 3',
@@ -497,7 +515,7 @@ class Forma30Tab extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
 
         // Réplica Visual Exacta de la Pantalla del Portal SENIAT (Filas 10 a 26)
         Container(
@@ -518,24 +536,25 @@ class Forma30Tab extends StatelessWidget {
             children: [
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 color: const Color(0xFFF3F3F3),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
                       'VISTA PREVIA PORTAL SENIAT',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                        fontSize: 13,
                         color: Colors.black87,
                       ),
                     ),
+                    const SizedBox(height: 4),
                     Text(
                       'Período de Imposición: $selectedPeriod',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 13.5,
+                        fontSize: 14,
                         color: Colors.black,
                       ),
                     ),
@@ -547,25 +566,16 @@ class Forma30Tab extends StatelessWidget {
               Container(
                 color: const Color(0xFFD9D9D9),
                 padding:
-                    const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+                    const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
                 child: const Row(
                   children: [
-                    SizedBox(
-                      width: 24,
-                      child: Text(
-                        '',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
+                    SizedBox(width: 26),
                     Expanded(
                       flex: 5,
                       child: Text(
                         'CRÉDITOS FISCALES',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: Colors.black,
                         ),
@@ -577,20 +587,20 @@ class Forma30Tab extends StatelessWidget {
                         'BASE IMPONIBLE (Bs.)',
                         textAlign: TextAlign.right,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.bold,
                           color: Colors.black,
                         ),
                       ),
                     ),
-                    SizedBox(width: 6),
+                    SizedBox(width: 8),
                     Expanded(
                       flex: 3,
                       child: Text(
                         'CRÉDITO FISCAL (Bs.)',
                         textAlign: TextAlign.right,
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.bold,
                           color: Colors.black,
                         ),
@@ -800,32 +810,36 @@ class Forma30Tab extends StatelessWidget {
 
         // Diferencia de redondeo de 0,01 Bs. (explicada en el video de YouTube)
         if (summary.portalRoundingDiff.abs() > 0.001) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           Card(
             color: Colors.blue.shade50,
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(16),
               child: Text(
                 'Nota de redondeo SENIAT: La suma del IVA impreso en tus tickets es ${SeniatFormat.bs(summary.sumPrintedVatOnReceipts)} Bs., y el cálculo automático del portal (Base × 16%) da ${SeniatFormat.bs(summary.casilla36)} Bs. (diferencia normal de ${SeniatFormat.bs(summary.portalRoundingDiff)} Bs.).',
-                style: TextStyle(fontSize: 12, color: Colors.blue.shade900),
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: Colors.blue.shade900,
+                ),
               ),
             ),
           ),
         ],
 
         // Vista previa de Autoliquidación si cargó Ventas o Excedente
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Proyección de Autoliquidación (Paso Siguiente)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 14),
                 _AutoliqRow(
                   label: 'Débito Fiscal por Ventas 16% (Casilla 43)',
                   value: '${SeniatFormat.bs(summary.debitoFiscal43)} Bs.',
@@ -839,7 +853,7 @@ class Forma30Tab extends StatelessWidget {
                     label: 'Menos: Retenciones de IVA',
                     value: '- ${SeniatFormat.bs(periodConfig.withholdings)} Bs.',
                   ),
-                const Divider(),
+                const Divider(height: 24),
                 if (summary.impuestoAPagar90 > 0)
                   _AutoliqRow(
                     label: 'Total IVA a Pagar (Casilla 90)',
@@ -882,69 +896,65 @@ class _CopyablePortalField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade300),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    stepBadge,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color:
-                          Theme.of(context).colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-                Text(
-                  instruction,
-                  style: const TextStyle(fontSize: 11.5, color: Colors.black54),
-                ),
-              ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              stepBadge,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            instruction,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.35,
+              color: Colors.black54,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
             children: [
-              SelectableText(
-                portalValue,
-                style: const TextStyle(
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
+              Expanded(
+                child: SelectableText(
+                  portalValue,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(width: 10),
               FilledButton.tonalIcon(
                 onPressed: onCopy,
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                icon: const Icon(Icons.copy, size: 15),
+                icon: const Icon(Icons.copy, size: 16),
                 label: const Text('Copiar'),
               ),
             ],
@@ -982,23 +992,28 @@ class _SeniatDualRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: Colors.grey.shade300)),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           SizedBox(
-            width: 22,
+            width: 24,
             child: Text(
               rowNum,
-              style: const TextStyle(fontSize: 10.5, color: Colors.black87),
+              style: const TextStyle(fontSize: 11, color: Colors.black87),
             ),
           ),
           Expanded(
             flex: 5,
             child: Padding(
-              padding: const EdgeInsets.only(right: 4),
+              padding: const EdgeInsets.only(right: 6),
               child: Text(
                 label,
-                style: const TextStyle(fontSize: 10.5, color: Colors.black87),
+                style: const TextStyle(
+                  fontSize: 11,
+                  height: 1.25,
+                  color: Colors.black87,
+                ),
               ),
             ),
           ),
@@ -1011,11 +1026,11 @@ class _SeniatDualRow extends StatelessWidget {
               value: baseValue,
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
           Expanded(
             flex: 3,
             child: creditCode == null
-                ? Container(height: 24, color: const Color(0xFFE0E0E0))
+                ? Container(height: 30, color: const Color(0xFFE0E0E0))
                 : _SeniatCellBox(
                     code: creditCode!,
                     editable: false,
@@ -1053,24 +1068,26 @@ class _SeniatSingleRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: Colors.grey.shade300)),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           SizedBox(
-            width: 22,
+            width: 24,
             child: Text(
               rowNum,
-              style: const TextStyle(fontSize: 10.5, color: Colors.black87),
+              style: const TextStyle(fontSize: 11, color: Colors.black87),
             ),
           ),
           Expanded(
             flex: 8,
             child: Padding(
-              padding: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsets.only(right: 8),
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 11,
+                  height: 1.25,
                   color: Colors.black,
                   fontWeight:
                       isTotalBold ? FontWeight.bold : FontWeight.normal,
@@ -1126,9 +1143,9 @@ class _SeniatCellBox extends StatelessWidget {
         ),
         Expanded(
           child: Container(
-            height: 24,
+            height: 30,
             alignment: Alignment.centerRight,
-            padding: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
               color: editable
                   ? (highlight ? const Color(0xFFE8F5E9) : Colors.white)
@@ -1145,7 +1162,7 @@ class _SeniatCellBox extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 11.5,
                 color: Colors.black,
                 fontFamily: 'monospace',
                 fontWeight:
@@ -1175,23 +1192,26 @@ class _AutoliqRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
+                height: 1.3,
                 fontWeight: bold ? FontWeight.bold : FontWeight.normal,
               ),
             ),
           ),
+          const SizedBox(width: 12),
           Text(
             value,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: bold ? FontWeight.bold : FontWeight.w600,
               color: color,
             ),

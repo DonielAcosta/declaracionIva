@@ -6,10 +6,12 @@ import 'models/tax_models.dart';
 import 'screens/forma30_tab.dart';
 import 'screens/invoice_editor_sheet.dart';
 import 'screens/invoices_tab.dart';
+import 'screens/purchase_book_screen.dart';
 import 'screens/settings_tab.dart';
 import 'services/duplicate_validator.dart';
 import 'services/seniat_ocr_service.dart';
 import 'services/storage_service.dart';
+import 'widgets/invoice_items_panel.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,9 +29,38 @@ class DeclaradorIvaSeniatApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        visualDensity: VisualDensity.standard,
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF0F3D68),
           brightness: Brightness.light,
+        ),
+        cardTheme: const CardThemeData(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+        ),
+        inputDecorationTheme: const InputDecorationTheme(
+          isDense: false,
+          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            minimumSize: const Size(48, 48),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            minimumSize: const Size(48, 48),
+          ),
+        ),
+        navigationBarTheme: const NavigationBarThemeData(
+          height: 72,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        ),
+        listTileTheme: const ListTileThemeData(
+          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          minVerticalPadding: 12,
         ),
       ),
       home: const HomeShell(),
@@ -121,7 +152,9 @@ class _HomeShellState extends State<HomeShell> {
     final picker = ImagePicker();
     final picked = await picker.pickImage(
       source: ImageSource.camera,
-      imageQuality: 90,
+      imageQuality: 100,
+      maxWidth: 2600,
+      preferredCameraDevice: CameraDevice.rear,
     );
     if (picked == null || !mounted) return;
     await _processSinglePickedFile(picked);
@@ -133,11 +166,15 @@ class _HomeShellState extends State<HomeShell> {
     final picker = ImagePicker();
     List<XFile> pickedFiles = [];
     try {
-      pickedFiles = await picker.pickMultiImage(imageQuality: 90);
+      pickedFiles = await picker.pickMultiImage(
+        imageQuality: 100,
+        maxWidth: 2600,
+      );
     } catch (_) {
       final single = await picker.pickImage(
         source: ImageSource.gallery,
-        imageQuality: 90,
+        imageQuality: 100,
+        maxWidth: 2600,
       );
       if (single != null) pickedFiles = [single];
     }
@@ -275,6 +312,7 @@ class _HomeShellState extends State<HomeShell> {
           imagePath: savedPath,
           imageSha256: hash,
           rawOcrText: draft.rawText,
+          lineItems: draft.lineItems,
         );
 
         final matchesOwner = tempCandidate.matchesTaxpayer(_profile);
@@ -475,17 +513,99 @@ class _HomeShellState extends State<HomeShell> {
     await _persist();
   }
 
+  Future<void> _deleteInvoiceNow(InvoiceRecord inv) async {
+    setState(() {
+      _invoices.removeWhere((e) => e.id == inv.id);
+    });
+    await _persist();
+  }
+
+  Future<bool> _confirmAndDeleteInvoice(InvoiceRecord inv) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar factura'),
+        content: Text(
+          '¿Eliminar la factura de ${inv.merchantName} (${SeniatFormat.bs(inv.totalAmount)} Bs.)?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _deleteInvoiceNow(inv);
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _toggleInvoiceInclude(InvoiceRecord inv, bool include) async {
+    setState(() {
+      final idx = _invoices.indexWhere((e) => e.id == inv.id);
+      if (idx >= 0) {
+        _invoices[idx] = inv.copyWith(includeInDeclaration: include);
+      }
+    });
+    await _persist();
+  }
+
+  void _openPurchaseBook() {
+    final currentConfig = _configFor(_selectedPeriod);
+    final currentInvoices = _invoicesFor(_selectedPeriod);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PurchaseBookScreen(
+          selectedPeriod: _selectedPeriod,
+          periodInvoices: currentInvoices,
+          profile: _profile,
+          periodConfig: currentConfig,
+          isClosed: currentConfig.isClosed,
+          onEditInvoice: (inv) {
+            Navigator.of(context).pop();
+            showInvoiceItemsSheet(
+              context: context,
+              invoice: inv,
+              onEdit: currentConfig.isClosed
+                  ? null
+                  : () => _openEditor(existing: inv),
+            );
+          },
+          onToggleInclude:
+              currentConfig.isClosed ? null : _toggleInvoiceInclude,
+          onDeleteInvoice: currentConfig.isClosed
+              ? null
+              : (inv) async {
+                  final ok = await _confirmAndDeleteInvoice(inv);
+                  return ok;
+                },
+        ),
+      ),
+    );
+  }
+
   Future<void> _showCaptureChoiceSheet() async {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
                 leading: const CircleAvatar(child: Icon(Icons.camera_alt)),
                 title: const Text('Tomar Foto con la Cámara'),
                 subtitle: const Text(
@@ -497,6 +617,10 @@ class _HomeShellState extends State<HomeShell> {
                 },
               ),
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
                 leading: const CircleAvatar(child: Icon(Icons.photo_library)),
                 title: const Text('Leer Facturas desde Galería (1 o varias)'),
                 subtitle: const Text(
@@ -508,6 +632,10 @@ class _HomeShellState extends State<HomeShell> {
                 },
               ),
               ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
                 leading: const CircleAvatar(child: Icon(Icons.edit_note)),
                 title: const Text('Registrar Factura Manualmente'),
                 subtitle: const Text('Escribe o pega los datos de la factura'),
@@ -544,16 +672,19 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         backgroundColor: const Color(0xFF0F2942),
         foregroundColor: Colors.white,
+        toolbarHeight: 64,
+        titleSpacing: 16,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'IVA SENIAT • Forma 30',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
+            SizedBox(height: 2),
             Text(
               'Captura, Galería Anti-Duplicados y Cierre Mensual',
-              style: TextStyle(fontSize: 11.5, color: Colors.white70),
+              style: TextStyle(fontSize: 12, color: Colors.white70),
             ),
           ],
         ),
@@ -574,42 +705,11 @@ class _HomeShellState extends State<HomeShell> {
             onPickGallery: _importFromGallery,
             onAddManual: () => _openEditor(),
             onEditInvoice: (inv) => _openEditor(existing: inv),
-            onToggleInclude: (inv, inc) async {
-              setState(() {
-                final idx = _invoices.indexWhere((e) => e.id == inv.id);
-                if (idx >= 0) {
-                  _invoices[idx] = inv.copyWith(includeInDeclaration: inc);
-                }
-              });
-              await _persist();
+            onToggleInclude: _toggleInvoiceInclude,
+            onDeleteInvoice: (inv) {
+              _confirmAndDeleteInvoice(inv);
             },
-            onDeleteInvoice: (inv) async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('Eliminar factura'),
-                  content: Text(
-                    '¿Eliminar la factura de ${inv.merchantName} (${SeniatFormat.bs(inv.totalAmount)} Bs.)?',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Eliminar'),
-                    ),
-                  ],
-                ),
-              );
-              if (ok == true) {
-                setState(() {
-                  _invoices.removeWhere((e) => e.id == inv.id);
-                });
-                await _persist();
-              }
-            },
+            onOpenPurchaseBook: _openPurchaseBook,
             onGoToForma30Tab: () => setState(() => _tabIndex = 1),
           ),
           Forma30Tab(
@@ -625,6 +725,7 @@ class _HomeShellState extends State<HomeShell> {
               });
               await _persist();
             },
+            onOpenPurchaseBook: _openPurchaseBook,
           ),
           SettingsTab(
             profile: _profile,

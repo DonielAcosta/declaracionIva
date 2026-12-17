@@ -15,10 +15,15 @@ class DuplicateInvoiceMatch {
   final InvoiceRecord existing;
   final String reason;
 
+  /// La misma foto no se puede volver a meter. Un número leído del margen
+  /// del talonario sí: el usuario confirma si es otra compra.
+  final bool canOverride;
+
   const DuplicateInvoiceMatch({
     required this.severity,
     required this.existing,
     required this.reason,
+    this.canOverride = false,
   });
 }
 
@@ -62,6 +67,13 @@ class DuplicateInvoiceValidator {
       final exRif = normalizeRif(existing.merchantRif);
       final exMachineOrCtrl = normalizeCode(existing.controlOrMachine);
       final exMerchant = normalizeMerchantName(existing.merchantName);
+      final sameDay =
+          candidate.date.year == existing.date.year &&
+          candidate.date.month == existing.date.month &&
+          candidate.date.day == existing.date.day;
+      final identitySeverity = sameDay
+          ? DuplicateSeverity.exact
+          : DuplicateSeverity.probable;
 
       // 2. Misma Máquina Fiscal + mismo Nº de Factura (ej: ZZP0013247 + Factura 108981)
       if (candInvNum.isNotEmpty &&
@@ -69,8 +81,9 @@ class DuplicateInvoiceValidator {
           candMachineOrCtrl.isNotEmpty &&
           candMachineOrCtrl == exMachineOrCtrl) {
         return DuplicateInvoiceMatch(
-          severity: DuplicateSeverity.exact,
+          severity: identitySeverity,
           existing: existing,
+          canOverride: true,
           reason:
               'Factura repetida: Nº ${existing.invoiceNumber} con Máquina/Control ${existing.controlOrMachine} ya existe en el Libro ($exDateStr, período ${existing.periodKey}).',
         );
@@ -83,8 +96,9 @@ class DuplicateInvoiceValidator {
           candMachineOrCtrl == exMachineOrCtrl &&
           (candRif.isEmpty || exRif.isEmpty || candRif == exRif)) {
         return DuplicateInvoiceMatch(
-          severity: DuplicateSeverity.exact,
+          severity: identitySeverity,
           existing: existing,
+          canOverride: true,
           reason:
               'Nº de Control repetido (${existing.controlOrMachine}) en ${existing.merchantName} ($exDateStr).',
         );
@@ -96,8 +110,9 @@ class DuplicateInvoiceValidator {
           candRif.isNotEmpty &&
           candRif == exRif) {
         return DuplicateInvoiceMatch(
-          severity: DuplicateSeverity.exact,
+          severity: identitySeverity,
           existing: existing,
+          canOverride: true,
           reason:
               'Factura repetida: la Factura Nº ${existing.invoiceNumber} del RIF ${existing.merchantRif} (${existing.merchantName}) ya está en el Libro ($exDateStr).',
         );
@@ -109,30 +124,34 @@ class DuplicateInvoiceValidator {
           candMerchant.length >= 4 &&
           _merchantsMatch(candMerchant, exMerchant)) {
         return DuplicateInvoiceMatch(
-          severity: DuplicateSeverity.exact,
+          severity: identitySeverity,
           existing: existing,
+          canOverride: true,
           reason:
               'Factura repetida: la Factura Nº ${existing.invoiceNumber} de ${existing.merchantName} ya está registrada ($exDateStr).',
         );
       }
 
       // 6. Posible duplicado: misma fecha + mismo comercio/RIF + mismo monto exacto (> 0)
-      final sameDay = candidate.date.year == existing.date.year &&
-          candidate.date.month == existing.date.month &&
-          candidate.date.day == existing.date.day;
-      final sameTotal = candidate.totalAmount > 0 &&
+      final sameTotal =
+          candidate.totalAmount > 0 &&
           (candidate.totalAmount - existing.totalAmount).abs() < 0.005;
-      final sameSupplier = (candRif.isNotEmpty && candRif == exRif) ||
+      final sameSupplier =
+          (candRif.isNotEmpty && candRif == exRif) ||
           (candMerchant.length >= 4 &&
               _merchantsMatch(candMerchant, exMerchant));
 
       // Si ambas tienen Nº de factura distintos (ej: 2 compras iguales seguidas con tickets distintos),
       // solo alerta como probable si a alguna le falta el Nº de factura o si algún dígito pudo variar por OCR.
-      final bothHaveDistinctInvoiceNumbers = candInvNum.isNotEmpty &&
+      final bothHaveDistinctInvoiceNumbers =
+          candInvNum.isNotEmpty &&
           exInvNum.isNotEmpty &&
           candInvNum != exInvNum;
 
-      if (sameDay && sameTotal && sameSupplier && !bothHaveDistinctInvoiceNumbers) {
+      if (sameDay &&
+          sameTotal &&
+          sameSupplier &&
+          !bothHaveDistinctInvoiceNumbers) {
         return DuplicateInvoiceMatch(
           severity: DuplicateSeverity.probable,
           existing: existing,

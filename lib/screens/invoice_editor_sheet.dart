@@ -9,6 +9,7 @@ import '../models/tax_models.dart';
 import '../services/duplicate_validator.dart';
 import '../services/seniat_ocr_service.dart';
 import '../services/storage_service.dart';
+import '../widgets/invoice_items_panel.dart';
 
 class InvoiceEditorSheet extends StatefulWidget {
   final TaxpayerProfile profile;
@@ -58,6 +59,9 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
 
   bool _includeInDeclaration = true;
   bool _hasFiscalCreditRight = true;
+  List<InvoiceLineItem> _lineItems = [];
+  int? _selectedItemIndex;
+  String? _rawOcrText;
 
   @override
   void initState() {
@@ -69,6 +73,14 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
     _imagePath = widget.initialImagePath ?? ex?.imagePath;
     _imageSha256 = widget.initialImageSha256 ?? ex?.imageSha256;
     _extractionMethod = draft?.extractionMethod ?? '';
+    _rawOcrText = draft?.rawText ?? ex?.rawOcrText;
+    if (draft?.lineItems.isNotEmpty == true) {
+      _lineItems = List<InvoiceLineItem>.from(draft!.lineItems);
+    } else if (ex != null) {
+      _lineItems = List<InvoiceLineItem>.from(resolveInvoiceLineItems(ex));
+    } else {
+      _lineItems = const [];
+    }
 
     _merchantCtrl = TextEditingController(
       text: ex?.merchantName ?? draft?.merchantName ?? '',
@@ -143,8 +155,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
     }
 
     return InvoiceRecord(
-      id: widget.existing?.id ??
-          'inv-${DateTime.now().millisecondsSinceEpoch}',
+      id: widget.existing?.id ?? 'inv-${DateTime.now().millisecondsSinceEpoch}',
       date: _selectedDate,
       invoiceNumber: _invoiceNumCtrl.text.trim(),
       controlOrMachine: _controlCtrl.text.trim(),
@@ -162,7 +173,9 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
       hasFiscalCreditRight: _hasFiscalCreditRight,
       imagePath: _imagePath,
       imageSha256: _imageSha256,
+      rawOcrText: _rawOcrText,
       notes: _notesCtrl.text.trim(),
+      lineItems: _lineItems,
     );
   }
 
@@ -217,7 +230,9 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
     final picker = ImagePicker();
     final picked = await picker.pickImage(
       source: source,
-      imageQuality: 90,
+      imageQuality: 100,
+      maxWidth: 2600,
+      preferredCameraDevice: CameraDevice.rear,
     );
     if (picked == null) return;
 
@@ -227,8 +242,9 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
 
     try {
       final hash = await widget.storageService.computeImageSha256(picked.path);
-      final savedPath =
-          await widget.storageService.persistReceiptImage(picked.path);
+      final savedPath = await widget.storageService.persistReceiptImage(
+        picked.path,
+      );
       final draft = await SeniatOcrService.analyzeReceiptImage(
         imagePath: savedPath,
         geminiApiKey: widget.profile.geminiApiKey,
@@ -262,11 +278,57 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
         _base16Ctrl.text = SeniatFormat.portalInput(draft.taxableBase16);
         _vat16Ctrl.text = SeniatFormat.portalInput(draft.vatAmount16);
         _totalCtrl.text = SeniatFormat.portalInput(draft.totalAmount);
+        _lineItems = List<InvoiceLineItem>.from(draft.lineItems);
+        _selectedItemIndex = null;
+        _rawOcrText = draft.rawText;
 
         if (!_currentBuyerMatchesProfile()) {
           _includeInDeclaration = false;
         }
       });
+
+      if (!draft.hasUsefulFiscalData && mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('No se leyeron los montos'),
+            content: SingleChildScrollView(
+              child: Text(
+                '${draft.extractionMethod}\n\n'
+                'Consejos:\n'
+                '• Foto nítida, de frente, sin flash fuerte\n'
+                '• Que se vea BI / IVA / TOTAL completos\n'
+                '• En teléfono Android el OCR local (ML Kit) funciona offline\n'
+                '• En PC instala Tesseract o configura Gemini en Contribuyente\n'
+                '• También puedes usar “Pegar texto”\n\n'
+                'Detalle:\n${draft.rawText}',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _pasteOcrTextDialog();
+                },
+                child: const Text('Pegar texto'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Completar a mano'),
+              ),
+            ],
+          ),
+        );
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Leído: ${draft.extractionMethod} · '
+              'Total ${SeniatFormat.bs(draft.totalAmount)} Bs.',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -337,6 +399,9 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
       _base16Ctrl.text = SeniatFormat.portalInput(draft.taxableBase16);
       _vat16Ctrl.text = SeniatFormat.portalInput(draft.vatAmount16);
       _totalCtrl.text = SeniatFormat.portalInput(draft.totalAmount);
+      _lineItems = List<InvoiceLineItem>.from(draft.lineItems);
+      _selectedItemIndex = null;
+      _rawOcrText = draft.rawText;
       if (!_currentBuyerMatchesProfile()) {
         _includeInDeclaration = false;
       }
@@ -346,6 +411,41 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final raw = _rawOcrText?.trim() ?? '';
+    if (raw.length >= 20) {
+      final draft = SeniatReceiptParser.parseText(raw);
+      if (draft.invoiceNumber.isNotEmpty) {
+        setState(() {
+          _selectedDate = draft.date;
+          if (draft.merchantName.isNotEmpty) {
+            _merchantCtrl.text = draft.merchantName;
+          }
+          if (draft.merchantRif.isNotEmpty) {
+            _merchantRifCtrl.text = draft.merchantRif;
+          }
+          _invoiceNumCtrl.text = draft.invoiceNumber;
+          if (draft.controlOrMachine.isNotEmpty) {
+            _controlCtrl.text = draft.controlOrMachine;
+          }
+          if (draft.buyerName.isNotEmpty) {
+            _buyerNameCtrl.text = draft.buyerName;
+          }
+          if (draft.buyerIdOrRif.isNotEmpty) {
+            _buyerRifCtrl.text = draft.buyerIdOrRif;
+          }
+          if (draft.lineItems.isNotEmpty) {
+            _lineItems = List<InvoiceLineItem>.from(draft.lineItems);
+          }
+          if (draft.totalAmount > 0) {
+            _exemptCtrl.text = SeniatFormat.portalInput(draft.exemptAmount);
+            _base16Ctrl.text = SeniatFormat.portalInput(draft.taxableBase16);
+            _vat16Ctrl.text = SeniatFormat.portalInput(draft.vatAmount16);
+            _totalCtrl.text = SeniatFormat.portalInput(draft.totalAmount);
+          }
+        });
+      }
+    }
+
     final record = _buildCandidateRecord();
     final dup = DuplicateInvoiceValidator.findDuplicate(
       candidate: record,
@@ -354,8 +454,8 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
     );
 
     if (dup != null) {
-      if (dup.severity == DuplicateSeverity.exact) {
-        // Bloquea que se inserte una factura repetida en el Libro de Compras
+      if (dup.severity == DuplicateSeverity.exact && !dup.canOverride) {
+        // La misma foto sí queda bloqueada: es el mismo archivo.
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -374,6 +474,29 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
           ),
         );
         return;
+      } else if (dup.severity == DuplicateSeverity.exact) {
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            icon: Icon(Icons.block, color: Colors.red.shade700, size: 36),
+            title: const Text('¿Es la misma factura?'),
+            content: Text(
+              '${dup.reason}\n\n'
+              'Si esta compra no es la que ya está guardada, se agrega al libro.',
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('No agregar'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('No es la misma, agregarla'),
+              ),
+            ],
+          ),
+        );
+        if (proceed != true) return;
       } else {
         // Coincidencia probable (sin número de factura pero mismo comercio, fecha y monto)
         final proceed = await showDialog<bool>(
@@ -444,7 +567,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
           : Form(
               key: _formKey,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                 children: [
                   // Botones de captura fotográfica y lectura desde Galería
                   Row(
@@ -456,7 +579,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                           label: const Text('Tomar Foto'),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () => _pickAndScan(ImageSource.gallery),
@@ -467,13 +590,12 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                     ],
                   ),
                   if (_extractionMethod.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Chip(
                         avatar: const Icon(Icons.auto_awesome, size: 16),
                         label: Text('Lectura: $_extractionMethod'),
-                        visualDensity: VisualDensity.compact,
                       ),
                     ),
                   ],
@@ -482,9 +604,9 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                   if (_imagePath != null &&
                       !kIsWeb &&
                       File(_imagePath!).existsSync()) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     Container(
-                      height: 220,
+                      height: 240,
                       decoration: BoxDecoration(
                         color: Colors.black87,
                         borderRadius: BorderRadius.circular(12),
@@ -530,23 +652,29 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                   ],
 
                   const SizedBox(height: 16),
+                  InvoiceItemsPanel(
+                    items: _lineItems,
+                    selectedIndex: _selectedItemIndex,
+                    onSelect: (i) => setState(() => _selectedItemIndex = i),
+                  ),
+                  const SizedBox(height: 20),
 
                   // Alerta en vivo si la factura ya existe en el Libro de Compras
                   if (duplicateMatch != null)
                     Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color:
                             duplicateMatch.severity == DuplicateSeverity.exact
-                                ? Colors.red.shade100
-                                : Colors.orange.shade50,
+                            ? Colors.red.shade100
+                            : Colors.orange.shade50,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color:
                               duplicateMatch.severity == DuplicateSeverity.exact
-                                  ? Colors.red.shade700
-                                  : Colors.orange.shade700,
+                              ? Colors.red.shade700
+                              : Colors.orange.shade700,
                           width: 1.5,
                         ),
                       ),
@@ -557,7 +685,8 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                             duplicateMatch.severity == DuplicateSeverity.exact
                                 ? Icons.block
                                 : Icons.copy_all,
-                            color: duplicateMatch.severity ==
+                            color:
+                                duplicateMatch.severity ==
                                     DuplicateSeverity.exact
                                 ? Colors.red.shade800
                                 : Colors.orange.shade900,
@@ -569,13 +698,18 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                               children: [
                                 Text(
                                   duplicateMatch.severity ==
-                                          DuplicateSeverity.exact
+                                              DuplicateSeverity.exact &&
+                                          !duplicateMatch.canOverride
                                       ? 'FACTURA REPETIDA DETECTADA (NO SE METERÁ AL LIBRO)'
+                                      : duplicateMatch.severity ==
+                                            DuplicateSeverity.exact
+                                      ? 'HAY UNA FACTURA PARECIDA (PUEDES AGREGARLA SI ES OTRA)'
                                       : 'POSIBLE FACTURA REPETIDA EN EL LIBRO',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12.5,
-                                    color: duplicateMatch.severity ==
+                                    color:
+                                        duplicateMatch.severity ==
                                             DuplicateSeverity.exact
                                         ? Colors.red.shade900
                                         : Colors.orange.shade900,
@@ -586,7 +720,8 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                                   duplicateMatch.reason,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: duplicateMatch.severity ==
+                                    color:
+                                        duplicateMatch.severity ==
                                             DuplicateSeverity.exact
                                         ? Colors.red.shade900
                                         : Colors.orange.shade900,
@@ -602,8 +737,8 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                   // Alertas inteligentes de titularidad y RIF
                   if (!matchesOwner)
                     Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: Colors.red.shade50,
                         borderRadius: BorderRadius.circular(10),
@@ -611,8 +746,10 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.warning_amber_rounded,
-                              color: Colors.red.shade700),
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            color: Colors.red.shade700,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -629,8 +766,8 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                     )
                   else if (missingRifDigit)
                     Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: Colors.amber.shade50,
                         borderRadius: BorderRadius.circular(10),
@@ -638,8 +775,11 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.info_outline,
-                              color: Colors.amber.shade900, size: 20),
+                          Icon(
+                            Icons.info_outline,
+                            color: Colors.amber.shade900,
+                            size: 20,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -670,7 +810,8 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                     borderRadius: BorderRadius.circular(10),
                     child: InputDecorator(
                       decoration: const InputDecoration(
-                        labelText: 'Fecha de Factura (define el Mes a declarar)',
+                        labelText:
+                            'Fecha de Factura (define el Mes a declarar)',
                         border: OutlineInputBorder(),
                         prefixIcon: Icon(Icons.calendar_today),
                       ),
@@ -687,9 +828,9 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .primaryContainer,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.primaryContainer,
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
@@ -697,9 +838,9 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onPrimaryContainer,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onPrimaryContainer,
                               ),
                             ),
                           ),
@@ -707,7 +848,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
 
                   Row(
                     children: [
@@ -740,7 +881,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
 
                   Row(
                     children: [
@@ -769,7 +910,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
 
                   Row(
                     children: [
@@ -798,19 +939,20 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                     ],
                   ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
                   Text(
                     'Montos Fiscales (Bs.)',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
 
                   TextFormField(
                     controller: _exemptCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     onChanged: (_) =>
                         _recalculateTotals(recalcVatFromBase: false),
                     decoration: const InputDecoration(
@@ -820,60 +962,52 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       helperText: 'Productos exentos sin IVA',
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
 
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _base16Ctrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          onChanged: (_) =>
-                              _recalculateTotals(recalcVatFromBase: true),
-                          decoration: const InputDecoration(
-                            labelText: 'Base Imponible 16% (G) → Casilla 33',
-                            suffixText: 'Bs.',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _vat16Ctrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          onChanged: (_) {
-                            _autoCalcVat = false;
-                            _recalculateTotals(recalcVatFromBase: false);
-                          },
-                          decoration: InputDecoration(
-                            labelText: 'IVA 16% → Casilla 34',
-                            suffixText: 'Bs.',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              tooltip: 'Recalcular 16% exacto',
-                              icon: const Icon(Icons.calculate_outlined),
-                              onPressed: () {
-                                _autoCalcVat = true;
-                                _recalculateTotals(recalcVatFromBase: true);
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                  TextFormField(
+                    controller: _base16Ctrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (_) =>
+                        _recalculateTotals(recalcVatFromBase: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Base Imponible 16% (G) → Casilla 33',
+                      suffixText: 'Bs.',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _vat16Ctrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (_) {
+                      _autoCalcVat = false;
+                      _recalculateTotals(recalcVatFromBase: false);
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'IVA 16% → Casilla 34',
+                      suffixText: 'Bs.',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        tooltip: 'Recalcular 16% exacto',
+                        icon: const Icon(Icons.calculate_outlined),
+                        onPressed: () {
+                          _autoCalcVat = true;
+                          _recalculateTotals(recalcVatFromBase: true);
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
 
                   TextFormField(
                     controller: _totalCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     onChanged: (_) => setState(() {}),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
@@ -885,7 +1019,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       border: OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
 
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -897,8 +1031,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       'Desactívalo si la factura está a nombre de otra persona o no deseas declararla.',
                     ),
                     value: _includeInDeclaration,
-                    onChanged: (v) =>
-                        setState(() => _includeInDeclaration = v),
+                    onChanged: (v) => setState(() => _includeInDeclaration = v),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -914,7 +1047,7 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                         ? (v) => setState(() => _hasFiscalCreditRight = v)
                         : null,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
 
                   TextFormField(
                     controller: _notesCtrl,
@@ -923,16 +1056,16 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                       border: OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
 
                   FilledButton.icon(
                     onPressed: _save,
                     style: FilledButton.styleFrom(
                       backgroundColor:
                           duplicateMatch?.severity == DuplicateSeverity.exact
-                              ? Colors.red.shade700
-                              : null,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
+                          ? Colors.red.shade700
+                          : null,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                     icon: Icon(
                       duplicateMatch?.severity == DuplicateSeverity.exact
@@ -940,13 +1073,14 @@ class _InvoiceEditorSheetState extends State<InvoiceEditorSheet> {
                           : Icons.save,
                     ),
                     label: Text(
-                      duplicateMatch?.severity == DuplicateSeverity.exact
+                      duplicateMatch?.severity == DuplicateSeverity.exact &&
+                              duplicateMatch?.canOverride == false
                           ? 'Factura Repetida (No se puede guardar)'
                           : 'Validar y Meter en Libro de Compras',
                       style: const TextStyle(fontSize: 16),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 28),
                 ],
               ),
             ),

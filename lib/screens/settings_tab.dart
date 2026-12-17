@@ -71,24 +71,24 @@ class _SettingsTabState extends State<SettingsTab> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Contribuyente (Validación de Facturas)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 const Text(
                   'La app compara automáticamente este RIF/Cédula contra cada factura fotografiada para excluir facturas que salgan a nombre de otra persona.',
-                  style: TextStyle(fontSize: 12.5, color: Colors.black54),
+                  style: TextStyle(fontSize: 13, height: 1.4, color: Colors.black54),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 18),
                 TextField(
                   controller: _nameCtrl,
                   decoration: const InputDecoration(
@@ -97,7 +97,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     prefixIcon: Icon(Icons.person_outline),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _rifCtrl,
                   decoration: const InputDecoration(
@@ -106,17 +106,17 @@ class _SettingsTabState extends State<SettingsTab> {
                     prefixIcon: Icon(Icons.badge_outlined),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 22),
                 const Text(
                   'Lectura IA Avanzada Opcional (Gemini Vision)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 const Text(
                   'En Android/iOS el reconocimiento OCR funciona gratis y sin internet con ML Kit. Si además agregas una API Key de Gemini, también leerá fotos rotadas o borrosas en PC y móvil.',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  style: TextStyle(fontSize: 13, height: 1.4, color: Colors.black54),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _apiKeyCtrl,
                   obscureText: true,
@@ -126,7 +126,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     prefixIcon: Icon(Icons.key),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
@@ -139,18 +139,18 @@ class _SettingsTabState extends State<SettingsTab> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Gestión de Datos Locales',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.restore),
@@ -160,7 +160,7 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                   onTap: widget.onRestoreDemoData,
                 ),
-                const Divider(),
+                const Divider(height: 24),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(

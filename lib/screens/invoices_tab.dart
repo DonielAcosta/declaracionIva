@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/tax_models.dart';
+import '../widgets/invoice_items_panel.dart';
 
 class InvoicesTab extends StatelessWidget {
   final String selectedPeriod;
@@ -21,6 +22,7 @@ class InvoicesTab extends StatelessWidget {
   final ValueChanged<InvoiceRecord> onEditInvoice;
   final void Function(InvoiceRecord invoice, bool include) onToggleInclude;
   final ValueChanged<InvoiceRecord> onDeleteInvoice;
+  final VoidCallback onOpenPurchaseBook;
   final VoidCallback onGoToForma30Tab;
 
   const InvoicesTab({
@@ -39,32 +41,37 @@ class InvoicesTab extends StatelessWidget {
     required this.onEditInvoice,
     required this.onToggleInclude,
     required this.onDeleteInvoice,
+    required this.onOpenPurchaseBook,
     required this.onGoToForma30Tab,
   });
 
   @override
   Widget build(BuildContext context) {
+    // Más recientes arriba: al subir facturas nuevas no hay que hacer scroll.
     final sorted = [...periodInvoices]
-      ..sort((a, b) => a.date.compareTo(b.date));
+      ..sort((a, b) {
+        final byDate = b.date.compareTo(a.date);
+        if (byDate != 0) return byDate;
+        return b.id.compareTo(a.id);
+      });
     final dateFmt = DateFormat('dd/MM/yyyy');
     final isClosed = periodConfig.isClosed;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 108),
       children: [
-        // Selector de período mensual y estado (Abierto vs Mes Cerrado)
         Card(
           elevation: 0,
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     const Icon(Icons.date_range),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
@@ -97,25 +104,25 @@ class InvoicesTab extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   'Vigencia fiscal: ${SeniatFormat.periodRangeDescription(selectedPeriod)}',
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: Colors.black54,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
+                      constraints: const BoxConstraints(maxWidth: 340),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
+                        horizontal: 12,
+                        vertical: 8,
                       ),
                       decoration: BoxDecoration(
                         color: isClosed
@@ -128,22 +135,29 @@ class InvoicesTab extends StatelessWidget {
                         children: [
                           Icon(
                             isClosed ? Icons.lock : Icons.lock_open,
-                            size: 14,
+                            size: 15,
                             color: Colors.white,
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 6),
                           Flexible(
                             child: Text(
                               periodConfig.statusBannerText(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 11.5,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
                         ],
                       ),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: onOpenPurchaseBook,
+                      icon: const Icon(Icons.menu_book_outlined, size: 18),
+                      label: const Text('Ver Libro de Compras'),
                     ),
                     TextButton.icon(
                       onPressed: onGoToForma30Tab,
@@ -156,9 +170,8 @@ class InvoicesTab extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
 
-        // Tarjeta resumen rápido de Casillas SENIAT del período
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -174,14 +187,15 @@ class InvoicesTab extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Acumulado Forma 30 ($selectedPeriod)',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                  Expanded(
+                    child: Text(
+                      'Acumulado Forma 30 ($selectedPeriod)',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                   Text(
@@ -189,13 +203,13 @@ class InvoicesTab extends StatelessWidget {
                     '${summary.excludedInvoicesCount > 0 ? ' • ${summary.excludedInvoicesCount} excl.' : ''}',
                     style: const TextStyle(
                       color: Colors.amberAccent,
-                      fontSize: 12,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
@@ -204,6 +218,7 @@ class InvoicesTab extends StatelessWidget {
                       value: '${SeniatFormat.bs(summary.casilla30)} Bs.',
                     ),
                   ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: _SummaryMetric(
                       label: 'Casilla 33 (Base 16%)',
@@ -212,7 +227,7 @@ class InvoicesTab extends StatelessWidget {
                   ),
                 ],
               ),
-              const Divider(color: Colors.white24, height: 20),
+              const Divider(color: Colors.white24, height: 24),
               Row(
                 children: [
                   Expanded(
@@ -221,6 +236,7 @@ class InvoicesTab extends StatelessWidget {
                       value: '${SeniatFormat.bs(summary.casilla34)} Bs.',
                     ),
                   ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: _SummaryMetric(
                       label: 'Casilla 39 (Total Créditos)',
@@ -235,7 +251,6 @@ class InvoicesTab extends StatelessWidget {
         ),
         const SizedBox(height: 14),
 
-        // Botones rápidos de captura de factura (Cámara y Lectura desde Galería)
         if (!isClosed)
           Row(
             children: [
@@ -248,16 +263,15 @@ class InvoicesTab extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                flex: 2,
                 child: FilledButton.tonalIcon(
                   onPressed: onPickGallery,
                   icon: const Icon(Icons.photo_library),
-                  label: const Text('Leer de Galería (1 o varias)'),
+                  label: const Text('Galería'),
                 ),
               ),
               const SizedBox(width: 8),
               IconButton.outlined(
-                tooltip: 'Agregar factura manual',
+                tooltip: 'Registrar factura manual',
                 onPressed: onAddManual,
                 icon: const Icon(Icons.edit_note),
               ),
@@ -265,7 +279,7 @@ class InvoicesTab extends StatelessWidget {
           )
         else
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: Colors.green.shade50,
               borderRadius: BorderRadius.circular(12),
@@ -277,10 +291,11 @@ class InvoicesTab extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Este mes está cerrado para evitar cambios accidentales. Ve a "Declarar SENIAT" para copiar los montos o reabrir el mes.',
+                    'Mes cerrado. Usa "Ver Libro de Compras" o "Declarar SENIAT".',
                     style: TextStyle(
                       color: Colors.green.shade900,
-                      fontSize: 12.5,
+                      fontSize: 13,
+                      height: 1.35,
                     ),
                   ),
                 ),
@@ -289,13 +304,32 @@ class InvoicesTab extends StatelessWidget {
           ),
 
         const SizedBox(height: 18),
-        Text(
-          'Libro de Compras ($selectedPeriod)',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Facturas del mes (${sorted.length})',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
               ),
+            ),
+            if (sorted.isNotEmpty)
+              TextButton(
+                onPressed: onOpenPurchaseBook,
+                child: const Text('Ver libro completo'),
+              ),
+          ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
+        if (sorted.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Más recientes arriba. Vista compacta para evitar tanto scroll.',
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+          ),
 
         if (sorted.isEmpty)
           Card(
@@ -330,171 +364,194 @@ class InvoicesTab extends StatelessWidget {
                 !kIsWeb &&
                 File(inv.imagePath!).existsSync();
 
-            return Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(
-                  color: !inv.includeInDeclaration
-                      ? Colors.grey.shade300
-                      : (!matchesOwner
-                          ? Colors.red.shade300
-                          : Colors.transparent),
-                ),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: isClosed ? null : () => onEditInvoice(inv),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (hasPhoto)
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.file(
-                                File(inv.imagePath!),
-                                width: 46,
-                                height: 46,
-                                fit: BoxFit.cover,
-                              ),
-                            )
-                          else
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: inv.includeInDeclaration
-                                    ? Colors.blue.shade50
-                                    : Colors.grey.shade200,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Icon(
-                                Icons.receipt_outlined,
-                                color: inv.includeInDeclaration
-                                    ? Colors.blue.shade800
-                                    : Colors.grey,
-                              ),
-                            ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  inv.merchantName,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14.5,
-                                    decoration: inv.includeInDeclaration
-                                        ? null
-                                        : TextDecoration.lineThrough,
-                                    color: inv.includeInDeclaration
-                                        ? null
-                                        : Colors.grey,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${dateFmt.format(inv.date)}'
-                                  '${inv.invoiceNumber.isNotEmpty ? ' • Fact. ${inv.invoiceNumber}' : ''}'
-                                  '${inv.controlOrMachine.isNotEmpty ? ' • ${inv.controlOrMachine}' : ''}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.black54,
-                                  ),
-                                ),
-                                if (inv.buyerName.isNotEmpty ||
-                                    inv.buyerIdOrRif.isNotEmpty)
-                                  Text(
-                                    'Titular: ${inv.buyerName} (${inv.buyerIdOrRif})',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: matchesOwner
-                                          ? Colors.black54
-                                          : Colors.red.shade700,
-                                      fontWeight: matchesOwner
-                                          ? FontWeight.normal
-                                          : FontWeight.bold,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            value: inv.includeInDeclaration,
-                            onChanged: isClosed
-                                ? null
-                                : (val) => onToggleInclude(inv, val),
-                          ),
-                        ],
-                      ),
-                      if (!matchesOwner) ...[
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.red.shade50,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'Otro titular (${inv.buyerIdOrRif}) — No declarar en tu SENIAT',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.red.shade800,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                      const Divider(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _MiniAmount(
-                            label: 'Exento (30)',
-                            amount: inv.exemptAmount,
-                          ),
-                          _MiniAmount(
-                            label: 'Base 16% (33)',
-                            amount: inv.taxableBase16,
-                          ),
-                          _MiniAmount(
-                            label: 'IVA 16% (34)',
-                            amount: inv.vatAmount16,
-                          ),
-                          _MiniAmount(
-                            label: 'Total',
-                            amount: inv.totalAmount,
-                            bold: true,
-                          ),
-                          if (!isClosed)
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              tooltip: 'Eliminar factura',
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                size: 19,
-                                color: Colors.redAccent,
-                              ),
-                              onPressed: () => onDeleteInvoice(inv),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            return _CompactInvoiceRow(
+              invoice: inv,
+              dateLabel: dateFmt.format(inv.date),
+              matchesOwner: matchesOwner,
+              hasPhoto: hasPhoto,
+              isClosed: isClosed,
+              onOpen: () {
+                showInvoiceItemsSheet(
+                  context: context,
+                  invoice: inv,
+                  onEdit: isClosed ? null : () => onEditInvoice(inv),
+                );
+              },
+              onToggle: (v) => onToggleInclude(inv, v),
+              onDelete: () => onDeleteInvoice(inv),
             );
           }),
       ],
+    );
+  }
+}
+
+/// Fila densa: comercio, fecha/factura, montos clave y switch en poco alto.
+class _CompactInvoiceRow extends StatelessWidget {
+  final InvoiceRecord invoice;
+  final String dateLabel;
+  final bool matchesOwner;
+  final bool hasPhoto;
+  final bool isClosed;
+  final VoidCallback onOpen;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onDelete;
+
+  const _CompactInvoiceRow({
+    required this.invoice,
+    required this.dateLabel,
+    required this.matchesOwner,
+    required this.hasPhoto,
+    required this.isClosed,
+    required this.onOpen,
+    required this.onToggle,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final included = invoice.includeInDeclaration;
+    final itemCount = invoice.lineItems.length;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: !included
+              ? Colors.grey.shade300
+              : (!matchesOwner ? Colors.red.shade300 : Colors.grey.shade200),
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (hasPhoto)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.file(
+                    File(invoice.imagePath!),
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              else
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: included ? Colors.blue.shade50 : Colors.grey.shade200,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(
+                    Icons.receipt_outlined,
+                    size: 20,
+                    color: included ? Colors.blue.shade800 : Colors.grey,
+                  ),
+                ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      invoice.merchantName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                        decoration:
+                            included ? null : TextDecoration.lineThrough,
+                        color: included ? null : Colors.grey,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      '$dateLabel'
+                      '${invoice.invoiceNumber.isNotEmpty ? ' · ${invoice.invoiceNumber}' : ''}'
+                      '${itemCount > 0 ? ' · $itemCount art.' : ''}'
+                      '${!matchesOwner ? ' · Otro titular' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: !matchesOwner
+                            ? Colors.red.shade700
+                            : Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      itemCount > 0
+                          ? invoice.lineItems
+                              .take(2)
+                              .map((e) => e.description)
+                              .join(' · ')
+                          : 'E ${SeniatFormat.bs(invoice.exemptAmount)}  ·  '
+                              'B ${SeniatFormat.bs(invoice.taxableBase16)}  ·  '
+                              'IVA ${SeniatFormat.bs(invoice.vatAmount16)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: Colors.black87),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    SeniatFormat.bs(invoice.totalAmount),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: included ? Colors.black : Colors.grey,
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!isClosed)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          tooltip: 'Eliminar',
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 18,
+                            color: Colors.redAccent,
+                          ),
+                          onPressed: onDelete,
+                        ),
+                      Transform.scale(
+                        scale: 0.82,
+                        child: Switch(
+                          value: included,
+                          onChanged: isClosed ? null : onToggle,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -517,47 +574,15 @@ class _SummaryMetric extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(color: Colors.white60, fontSize: 11.5),
+          style: const TextStyle(color: Colors.white60, fontSize: 12),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 4),
         Text(
           value,
           style: TextStyle(
             color: highlight ? Colors.greenAccent.shade200 : Colors.white,
             fontWeight: FontWeight.bold,
-            fontSize: highlight ? 16 : 14.5,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MiniAmount extends StatelessWidget {
-  final String label;
-  final double amount;
-  final bool bold;
-
-  const _MiniAmount({
-    required this.label,
-    required this.amount,
-    this.bold = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10.5, color: Colors.black54),
-        ),
-        Text(
-          SeniatFormat.bs(amount),
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+            fontSize: highlight ? 16.5 : 15,
           ),
         ),
       ],
